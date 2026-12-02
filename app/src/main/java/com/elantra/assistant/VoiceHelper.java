@@ -1,88 +1,195 @@
 package com.elantra.assistant;
 
+import android.app.Dialog;
 import android.content.Context;
-import android.graphics.Canvas;
+import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.RadialGradient;
-import android.graphics.RectF;
-import android.graphics.Shader;
-import android.view.View;
+import android.graphics.drawable.ColorDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.view.Window;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
 
-public class HyundaiOrbView extends View {
-    private Paint auraPaint;
-    private Paint spherePaint;
-    private Paint eyePaint;
-    private Paint eyeGlowPaint;
-    private float voiceLevel = 1.0f;
-    private int themeColor = Color.parseColor("#00A8FF");
+public class VoiceHelper {
 
-    public HyundaiOrbView(Context context) {
-        super(context);
-        auraPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        spherePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        
-        eyePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        eyePaint.setColor(Color.WHITE);
+    private Context context;
+    private SpeechRecognizer speechRecognizer;
+    private TextToSpeech tts;
+    private boolean isTtsReady = false;
+    private Dialog orbDialog;
+    private HyundaiOrbView orbView;
+    private boolean hasWelcomed = false;
 
-        eyeGlowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        eyeGlowPaint.setColor(Color.parseColor("#B3E5FC"));
-        eyeGlowPaint.setAlpha(150);
+    public VoiceHelper(Context ctx) {
+        this.context = ctx;
+
+        orbView = new HyundaiOrbView(context);
+        orbDialog = new Dialog(context);
+        orbDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        orbDialog.setContentView(orbView);
+        if (orbDialog.getWindow() != null) {
+            orbDialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            orbDialog.getWindow().setLayout(450, 450);
+        }
+
+        tts = new TextToSpeech(context, new TextToSpeech.OnInitListener() {
+            @Override
+            public void onInit(int status) {
+                if (status == TextToSpeech.SUCCESS) {
+                    tts.setPitch(0.90f);
+                    tts.setSpeechRate(0.95f);
+                    int result = tts.setLanguage(new Locale("ar"));
+                    if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) {
+                        isTtsReady = true;
+                        if (!hasWelcomed) {
+                            hasWelcomed = true;
+                            playWelcomeGreeting();
+                        }
+                    }
+                }
+            }
+        });
+
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context);
+        speechRecognizer.setRecognitionListener(new RecognitionListener() {
+            @Override
+            public void onReadyForSpeech(Bundle params) {
+                showOrb();
+                speak("نعم، تفضل");
+            }
+
+            @Override
+            public void onBeginningOfSpeech() {}
+
+            @Override
+            public void onRmsChanged(float rmsdB) {
+                if (orbView != null) {
+                    orbView.updateVoiceLevel(rmsdB);
+                }
+            }
+
+            @Override
+            public void onBufferReceived(byte[] buffer) {}
+
+            @Override
+            public void onEndOfSpeech() {}
+
+            @Override
+            public void onError(int error) {
+                hideOrb();
+                speak("لم أسمعك جيداً، حاول مرة أخرى");
+            }
+
+            @Override
+            public void onResults(Bundle results) {
+                hideOrb();
+                ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (matches != null && !matches.isEmpty()) {
+                    executeCommand(matches.get(0));
+                }
+            }
+
+            @Override
+            public void onPartialResults(Bundle partialResults) {}
+
+            @Override
+            public void onEvent(int eventType, Bundle params) {}
+        });
     }
 
-    public void updateVoiceLevel(float rmsdB) {
-        float normalized = Math.max(0.9f, Math.min(1.8f, 1.0f + (rmsdB / 18.0f)));
-        this.voiceLevel = normalized;
-        invalidate();
+    public void playWelcomeGreeting() {
+        showOrb();
+        orbView.updateVoiceLevel(8.0f);
+
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        String greeting;
+
+        if (hour >= 5 && hour < 12) {
+            greeting = "صباح الخير، أهلاً بك في هيونداي إلنترا. جميع الأنظمة جاهزة، نتمنى لك قيادة آمنة.";
+        } else if (hour >= 12 && hour < 18) {
+            greeting = "مساء الخير، أهلاً بك في هيونداي إلنترا. يرجى ربط حزام الأمان، قيادة ممتعة.";
+        } else {
+            greeting = "مساء النور، أهلاً بك في هيونداي إلنترا. جميع الأنظمة تعمل بكفاءة، انتبه للطريق.";
+        }
+
+        speak(greeting);
+
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                hideOrb();
+            }
+        }, 5500);
     }
 
-    public void setModeColor(int color) {
-        this.themeColor = color;
-        invalidate();
+    private void showOrb() {
+        if (orbDialog != null && !orbDialog.isShowing()) {
+            orbDialog.show();
+        }
     }
 
-    @Override
-    protected void onDraw(Canvas canvas) {
-        super.onDraw(canvas);
-        float cx = getWidth() / 2f;
-        float cy = getHeight() / 2f;
-        float baseRadius = Math.min(cx, cy) * 0.42f * voiceLevel;
+    private void hideOrb() {
+        if (orbDialog != null && orbDialog.isShowing()) {
+            orbDialog.dismiss();
+        }
+    }
 
-        RadialGradient outerAura = new RadialGradient(
-            cx, cy, baseRadius * 1.6f,
-            new int[]{themeColor, Color.TRANSPARENT},
-            new float[]{0.2f, 1.0f},
-            Shader.TileMode.CLAMP
-        );
-        auraPaint.setShader(outerAura);
-        canvas.drawCircle(cx, cy, baseRadius * 1.6f, auraPaint);
+    public void startListening() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-IQ");
+        speechRecognizer.startListening(intent);
+    }
 
-        RadialGradient sphereGradient = new RadialGradient(
-            cx - baseRadius * 0.25f, cy - baseRadius * 0.25f, baseRadius * 1.2f,
-            new int[]{Color.parseColor("#E1F5FE"), themeColor, Color.parseColor("#0A192F")},
-            new float[]{0.0f, 0.55f, 1.0f},
-            Shader.TileMode.CLAMP
-        );
-        spherePaint.setShader(sphereGradient);
-        canvas.drawCircle(cx, cy, baseRadius * 0.85f, spherePaint);
+    private void executeCommand(String cmd) {
+        if (cmd.contains("رياضي")) {
+            orbView.setModeColor(Color.parseColor("#E60012"));
+            speak("تم تفعيل الوضع الرياضي");
+        } else if (cmd.contains("مريح") || cmd.contains("عادي")) {
+            orbView.setModeColor(Color.parseColor("#00A8FF"));
+            speak("تم تفعيل الوضع المريح");
+        } else if (cmd.contains("ساعة") || cmd.contains("وقت")) {
+            String time = new SimpleDateFormat("hh:mm a", new Locale("ar")).format(new Date());
+            speak("الساعة الآن " + time);
+        } else if (cmd.contains("تاريخ") || cmd.contains("يوم")) {
+            String date = new SimpleDateFormat("EEEE، d MMMM", new Locale("ar")).format(new Date());
+            speak("اليوم هو " + date);
+        } else if (cmd.contains("فحص") || cmd.contains("معلومات") || cmd.contains("السيارة")) {
+            speak("جاري فحص المركبة وعرض المعلومات");
+            context.sendBroadcast(new Intent("COM_ELANTRA_OPEN_VEHICLE_INFO"));
+        } else if (cmd.contains("خرائط") || cmd.contains("طريق")) {
+            speak("جاري تشغيل الخرائط");
+            openApp("com.google.android.apps.maps");
+        } else if (cmd.contains("يوتيوب") || cmd.contains("قران")) {
+            speak("جاري فتح يوتيوب");
+            openApp("com.google.android.youtube");
+        } else {
+            speak("أمر غير معروف، قلت: " + cmd);
+        }
+    }
 
-        float eyeOffsetX = baseRadius * 0.26f;
-        float eyeOffsetY = baseRadius * 0.05f;
-        float eyeWidth = baseRadius * 0.14f;
-        float eyeHeight = baseRadius * 0.08f * voiceLevel;
+    private void openApp(String packageName) {
+        Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(packageName);
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(launchIntent);
+        } else {
+            speak("التطبيق غير مثبت");
+        }
+    }
 
-        RectF leftEyeGlow = new RectF(cx - eyeOffsetX - eyeWidth * 1.3f, cy + eyeOffsetY - eyeHeight * 1.4f,
-                                      cx - eyeOffsetX + eyeWidth * 1.3f, cy + eyeOffsetY + eyeHeight * 1.4f);
-        RectF rightEyeGlow = new RectF(cx + eyeOffsetX - eyeWidth * 1.3f, cy + eyeOffsetY - eyeHeight * 1.4f,
-                                       cx + eyeOffsetX + eyeWidth * 1.3f, cy + eyeOffsetY + eyeHeight * 1.4f);
-        canvas.drawOval(leftEyeGlow, eyeGlowPaint);
-        canvas.drawOval(rightEyeGlow, eyeGlowPaint);
-
-        RectF leftEye = new RectF(cx - eyeOffsetX - eyeWidth, cy + eyeOffsetY - eyeHeight,
-                                  cx - eyeOffsetX + eyeWidth, cy + eyeOffsetY + eyeHeight);
-        RectF rightEye = new RectF(cx + eyeOffsetX - eyeWidth, cy + eyeOffsetY - eyeHeight,
-                                   cx + eyeOffsetX + eyeWidth, cy + eyeOffsetY + eyeHeight);
-        canvas.drawOval(leftEye, eyePaint);
-        canvas.drawOval(rightEye, eyePaint);
+    public void speak(String text) {
+        if (isTtsReady && tts != null) {
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ID1");
+        }
     }
 }
