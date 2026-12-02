@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android DEX
 on: [push]
 jobs:
   build:
@@ -10,14 +10,12 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
       - name: Compile Java to DEX
         run: |
           mkdir -p out
-          ANDROID_JAR=$(find $ANDROID_HOME/platforms -name "android.jar" | sort -V | tail -n 1)
-          javac -source 1.8 -target 1.8 -cp "$ANDROID_JAR" -d out $(find app/src/main/java -name "*.java")
-          D8=$(find $ANDROID_HOME/build-tools -name "d8" | sort -V | tail -n 1)
+          ANDROID_JAR=$(find /usr/local/lib/android/sdk/platforms -name "android.jar" | sort -V | tail -n 1)
+          D8=$(find /usr/local/lib/android/sdk/build-tools -name "d8" | sort -V | tail -n 1)
+          javac -encoding UTF-8 -source 1.8 -target 1.8 -cp "$ANDROID_JAR" -d out $(find app/src/main/java -name "*.java")
           $D8 --lib "$ANDROID_JAR" --output out $(find out -name "*.class")
       - name: Upload DEX File
         uses: actions/upload-artifact@v4
