@@ -275,3 +275,231 @@ public class VoiceHelper {
         if (orbDialog != null && orbDialog.isShowing()) {
             orbDialog.dismiss();
             }
+private void executeCommand(String cmd) {
+        if (cmd.contains("مرحبا")) {
+            speak("مرحبا، آمرني، شلون أقدر أساعدك؟");
+        } else if (cmd.contains("إعدادات") || cmd.contains("أذونات") || cmd.contains("صلاحيات")) {
+            speak("جاري فتح الإعدادات والأذونات");
+            openAppSettings();
+        } else if (cmd.contains("رياضي")) {
+            isSportMode = true;
+            int redColor = Color.parseColor("#E60012");
+            orbView.setModeColor(redColor);
+            orbView.setState(HyundaiOrbView.STATE_SPORT);
+            if (miniOrbButton != null) miniOrbButton.setModeColor(redColor);
+            if (edgeLightView != null) edgeLightView.showAppTheme("sport", true);
+            speak("تم تفعيل الوضع الرياضي");
+        } else if (cmd.contains("مريح") || cmd.contains("عادي")) {
+            isSportMode = false;
+            int blueColor = Color.parseColor("#00A8FF");
+            orbView.setModeColor(blueColor);
+            orbView.setState(HyundaiOrbView.STATE_IDLE);
+            if (miniOrbButton != null) miniOrbButton.setModeColor(blueColor);
+            if (edgeLightView != null) edgeLightView.hideEdgeLight();
+            speak("تم تفعيل الوضع المريح");
+        } else if (cmd.contains("ساعة") || cmd.contains("وقت")) {
+            String time = new SimpleDateFormat("hh:mm a", new Locale("ar")).format(new Date());
+            speak("الساعة الآن " + time);
+        } else if (cmd.contains("تاريخ") || cmd.contains("يوم")) {
+            String date = new SimpleDateFormat("EEEE، d MMMM", new Locale("ar")).format(new Date());
+            speak("اليوم هو " + date);
+        } else if (cmd.contains("فحص") || cmd.contains("معلومات") || cmd.contains("السيارة")) {
+            speak("جاري فحص المركبة وعرض المعلومات");
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("default", false);
+            context.sendBroadcast(new Intent("COM_ELANTRA_OPEN_VEHICLE_INFO"));
+        } else if (cmd.contains("خرائط") || cmd.contains("طريق")) {
+            speak("جاري تشغيل الخرائط");
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("maps", false);
+            openApp("com.google.android.apps.maps");
+        } else if (cmd.contains("يوتيوب") || cmd.contains("قران") || cmd.contains("قرآن")) {
+            speak("جاري فتح يوتيوب");
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("youtube", false);
+            openApp("com.google.android.youtube");
+        } else if (cmd.contains("راديو")) {
+            speak("جاري تشغيل الراديو");
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("radio", false);
+            openRadio();
+        } else if (cmd.contains("موسيقى") || cmd.contains("أغاني") || cmd.contains("اغاني")) {
+            speak("جاري فتح مشغل الموسيقى");
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("music", false);
+            openMusic();
+        } else if (cmd.contains("اتصل") || cmd.contains("خابر")) {
+            handleBluetoothCall(cmd);
+        } else if (cmd.contains("فول") || cmd.contains("أعلى")) {
+            setVolumeLevel(30);
+            speak("تم رفع الصوت للحد الأقصى");
+        } else if (cmd.contains("نص") || cmd.contains("نصف")) {
+            setVolumeLevel(15);
+            speak("تم ضبط الصوت على النصف");
+        } else if (cmd.contains("كتم") || cmd.contains("صامت")) {
+            setVolumeLevel(0);
+            speak("تم كتم الصوت");
+        } else if (cmd.contains("ارفع") || cmd.contains("علي")) {
+            adjustVolumeStep(1);
+            speak("تم رفع الصوت");
+        } else if (cmd.contains("اخفض") || cmd.contains("وطي") || cmd.contains("نصي")) {
+            adjustVolumeStep(-1);
+            speak("تم خفض الصوت");
+        } else if (cmd.contains("صوت") || cmd.contains("خلي")) {
+            if (!extractAndSetVolume(cmd)) {
+                speak("حدد درجة الصوت من صفر إلى ثلاثين");
+            }
+        } else {
+            speak("أمر غير معروف، قلت: " + cmd);
+        }
+
+        startListening();
+    }
+
+    private void handleBluetoothCall(String cmd) {
+        String target = cmd.replace("اتصل على", "")
+                .replace("اتصل ب", "")
+                .replace("اتصل", "")
+                .replace("خابر على", "")
+                .replace("خابر", "")
+                .trim();
+
+        if (target.isEmpty()) {
+            speak("من تريد أن أتصل به؟");
+            return;
+        }
+
+        String digits = target.replaceAll("[^0-9+]", "");
+        if (digits.length() >= 5) {
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("call", false);
+            speak("جاري الاتصال بالرقم " + digits);
+            dialNumber(digits);
+            return;
+        }
+
+        String foundNumber = findContactNumber(target);
+        if (foundNumber != null) {
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("call", false);
+            speak("جاري الاتصال على " + target);
+            dialNumber(foundNumber);
+        } else {
+            speak("لم أجد الاسم " + target + " في جهات الاتصال");
+        }
+    }
+
+    private String findContactNumber(String nameQuery) {
+        Cursor cursor = null;
+        try {
+            Uri uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI;
+            String[] projection = new String[]{
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+            };
+            cursor = context.getContentResolver().query(uri, projection, null, null, null);
+            if (cursor != null) {
+                while (cursor.moveToNext()) {
+                    String name = cursor.getString(0);
+                    String number = cursor.getString(1);
+                    if (name != null && name.toLowerCase().contains(nameQuery.toLowerCase())) {
+                        return number;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        return null;
+    }
+
+    private void dialNumber(String phoneNumber) {
+        try {
+            Intent callIntent = new Intent(Intent.ACTION_CALL);
+            callIntent.setData(Uri.parse("tel:" + Uri.encode(phoneNumber)));
+            callIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(callIntent);
+        } catch (Exception e) {
+            try {
+                Intent dialIntent = new Intent(Intent.ACTION_DIAL);
+                dialIntent.setData(Uri.parse("tel:" + Uri.encode(phoneNumber)));
+                dialIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(dialIntent);
+            } catch (Exception ignored) {
+                speak("تعذر إجراء الاتصال");
+            }
+        }
+    }
+
+    private boolean extractAndSetVolume(String cmd) {
+        String numStr = cmd.replaceAll("[^0-9]", "");
+        if (numStr.isEmpty()) return false;
+        try {
+            int level = Integer.parseInt(numStr);
+            if (level > 30) level = 30;
+            if (level < 0) level = 0;
+            setVolumeLevel(level);
+            speak("تم ضبط الصوت على " + level);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void setVolumeLevel(int levelOutOf30) {
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio != null) {
+            int maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            int targetVol = (levelOutOf30 * maxVol) / 30;
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, AudioManager.FLAG_SHOW_UI);
+        }
+    }
+
+    private void adjustVolumeStep(int direction) {
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio != null) {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI);
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI);
+        }
+    }
+
+    private void openRadio() {
+        if (!tryOpenPackageSilent("com.ts.MainUI") &&
+            !tryOpenPackageSilent("com.android.fmradio") &&
+            !tryOpenPackageSilent("com.microntek.radio")) {
+            speak("تطبيق الراديو غير موجود");
+        }
+    }
+
+    private void openMusic() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_MAIN);
+            intent.addCategory(Intent.CATEGORY_APP_MUSIC);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        } catch (Exception e) {
+            speak("تطبيق الموسيقى غير موجود");
+        }
+    }
+
+    private boolean tryOpenPackageSilent(String pkg) {
+        Intent intent = context.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (intent != null) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            return true;
+        }
+        return false;
+    }
+
+    private void openApp(String pkg) {
+        Intent intent = context.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (intent != null) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        } else {
+            speak("التطبيق غير مثبت");
+        }
+    }
+
+    private void openAppSettings() {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        intent.setData(Uri.fromParts("package", context.getPackageName(), null));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        context.startActivity(intent);
+    }
+                }
