@@ -234,4 +234,4 @@ public class HyundaiOrbView extends View {
         mouthPath.quadTo(cx, mouthY + mouthSmile, cx + mouthWidth * 0.5f, mouthY);
         canvas.drawPath(mouthPath, facePaint);
     }
-    }
+}
