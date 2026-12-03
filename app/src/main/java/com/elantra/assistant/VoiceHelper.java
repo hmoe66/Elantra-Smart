@@ -1,4 +1,27 @@
-public void attachToActivity(final Activity activity) {
+package com.elantra.assistant;
+
+import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+public class VoiceHelper {
+
+    private static VoiceHelper instance;
+    private EdgeLightView edgeLightView;
+    private HyundaiOrbView miniOrbButton;
+
+    public static synchronized VoiceHelper getInstance() {
+        if (instance == null) {
+            instance = new VoiceHelper();
+        }
+        return instance;
+    }
+
+    public void attachToActivity(final Activity activity) {
         if (activity == null) return;
 
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
@@ -40,3 +63,10 @@ public void attachToActivity(final Activity activity) {
             }
         }, 1200);
     }
+
+    public void triggerAssistant() {
+        if (edgeLightView != null) {
+            edgeLightView.setVisibility(View.VISIBLE);
+        }
+    }
+}
