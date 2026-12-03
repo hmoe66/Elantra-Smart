@@ -1,5 +1,4 @@
-٧package com.elantra.assistant;
-
+package com.elantra.assistant;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
@@ -269,7 +268,52 @@ public class VoiceHelper {
             String date = new SimpleDateFormat("EEEE، d MMMM", new Locale("ar")).format(new Date());
             speak("اليوم هو " + date);
         } else if (cmd.contains("فحص") || cmd.contains("معلومات") || cmd.contains("السيارة")) {
-            speak("جاري فحص المركبة وعرض المعلومات");
+        speak("جاري فحص المركبة وعرض المعلومات");
+    if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("default", false);
+            context.sendBroadcast(new Intent("COM_ELANTRA_OPEN_VEHICLE_INFO"));
+        } else if (cmd.contains("خرائط") || cmd.contains("طريق")) {
+            speak("جاري تشغيل الخرائط");
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("maps", false);
+            openApp("com.google.android.apps.maps");
+        } else if (cmd.contains("يوتيوب") || cmd.contains("قران") || cmd.contains("قرآن")) {
+            speak("جاري فتح يوتيوب");
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("youtube", false);
+            openApp("com.google.android.youtube");
+        } else if (cmd.contains("راديو")) {
+            speak("جاري تشغيل الراديو");
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("radio", false);
+            openRadio();
+        } else if (cmd.contains("موسيقى") || cmd.contains("أغاني") || cmd.contains("اغاني")) {
+            speak("جاري فتح مشغل الموسيقى");
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("music", false);
+            openMusic();
+        } else if (cmd.contains("اتصل") || cmd.contains("خابر")) {
+            handleBluetoothCall(cmd);
+        } else if (cmd.contains("فول") || cmd.contains("أعلى")) {
+            setVolumeLevel(30);
+            speak("تم رفع الصوت للحد الأقصى");
+        } else if (cmd.contains("نص") || cmd.contains("نصف")) {
+            setVolumeLevel(15);
+            speak("تم ضبط الصوت على النصف");
+        } else if (cmd.contains("كتم") || cmd.contains("صامت")) {
+            setVolumeLevel(0);
+            speak("تم كتم الصوت");
+        } else if (cmd.contains("ارفع") || cmd.contains("علي")) {
+            adjustVolumeStep(1);
+            speak("تم رفع الصوت");
+        } else if (cmd.contains("اخفض") || cmd.contains("وطي") || cmd.contains("نصي")) {
+            adjustVolumeStep(-1);
+            speak("تم خفض الصوت");
+        } else if (cmd.contains("صوت") || cmd.contains("خلي")) {
+            if (!extractAndSetVolume(cmd)) {
+                speak("حدد درجة الصوت من صفر إلى ثلاثين");
+            }
+        } else {
+            speak("أمر غير معروف، قلت: " + cmd);
+        }
+
+        startListening();
+    }
             private void handleBluetoothCall(String cmd) {
         String target = cmd.replace("اتصل على", "")
                 .replace("اتصل ب", "")
