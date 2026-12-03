@@ -1,4 +1,4 @@
-package com.elantra.assistant;
+٧package com.elantra.assistant;
 
 import android.app.Activity;
 import android.app.Dialog;
@@ -270,3 +270,155 @@ public class VoiceHelper {
             speak("اليوم هو " + date);
         } else if (cmd.contains("فحص") || cmd.contains("معلومات") || cmd.contains("السيارة")) {
             speak("جاري فحص المركبة وعرض المعلومات");
+            private void handleBluetoothCall(String cmd) {
+        String target = cmd.replace("اتصل على", "")
+                .replace("اتصل ب", "")
+                .replace("اتصل", "")
+                .replace("خابر على", "")
+                .replace("خابر", "")
+                .trim();
+
+        if (target.isEmpty()) {
+            speak("من تريد أن أتصل به؟");
+            return;
+        }
+
+        String digits = target.replaceAll("[^0-9+]", "");
+        if (digits.length() >= 5) {
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("call", false);
+            speak("جاري الاتصال بالرقم " + digits);
+            dialNumber(digits);
+            return;
+        }
+
+        String foundNumber = findContactNumber(target);
+        if (foundNumber != null) {
+            if (edgeLightView != null && !isSportMode) edgeLightView.showAppTheme("call", false);
+            speak("جاري الاتصال على " + target);
+            dialNumber(foundNumber);
+        } else {
+            speak("لم أجد الاسم " + target + " في جهات الاتصال");
+        }
+    }
+
+    private String findContactNumber(String nameQuery) {
+        Cursor cursor = null;
+        try {
+            Uri uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI;
+            String[] projection = new String[]{
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+            };
+            cursor = context.getContentResolver().query(uri, projection, null, null, null);
+            if (cursor != null) {
+                while (cursor.moveToNext()) {
+                    String name = cursor.getString(0);
+                    String number = cursor.getString(1);
+                    if (name != null && name.toLowerCase().contains(nameQuery.toLowerCase())) {
+                        return number;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        return null;
+    }
+
+    private void dialNumber(String phoneNumber) {
+        try {
+            Intent callIntent = new Intent(Intent.ACTION_CALL);
+            callIntent.setData(Uri.parse("tel:" + Uri.encode(phoneNumber)));
+            callIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(callIntent);
+        } catch (Exception e) {
+            try {
+                Intent dialIntent = new Intent(Intent.ACTION_DIAL);
+                dialIntent.setData(Uri.parse("tel:" + Uri.encode(phoneNumber)));
+                dialIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(dialIntent);
+            } catch (Exception ignored) {
+                speak("تعذر إجراء الاتصال");
+            }
+        }
+    }
+
+    private boolean extractAndSetVolume(String cmd) {
+        String numStr = cmd.replaceAll("[^0-9]", "");
+        if (numStr.isEmpty()) return false;
+        try {
+            int level = Integer.parseInt(numStr);
+            if (level > 30) level = 30;
+            if (level < 0) level = 0;
+            setVolumeLevel(level);
+            speak("تم ضبط الصوت على " + level);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void setVolumeLevel(int levelOutOf30) {
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio != null) {
+            int maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            int targetVol = (levelOutOf30 * maxVol) / 30;
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, AudioManager.FLAG_SHOW_UI);
+        }
+    }
+
+    private void adjustVolumeStep(int direction) {
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio != null) {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI);
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI);
+        }
+    }
+
+    private void openRadio() {
+        if (!tryOpenPackageSilent("com.ts.MainUI") &&
+            !tryOpenPackageSilent("com.android.fmradio") &&
+            !tryOpenPackageSilent("com.microntek.radio")) {
+            speak("تطبيق الراديو غير موجود");
+        }
+    }
+
+    private void openMusic() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_MAIN);
+            intent.addCategory(Intent.CATEGORY_APP_MUSIC);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        } catch (Exception e) {
+            speak("تطبيق الموسيقى غير موجود");
+        }
+    }
+
+    private boolean tryOpenPackageSilent(String pkg) {
+        Intent intent = context.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (intent != null) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            return true;
+        }
+        return false;
+    }
+
+    private void openApp(String pkg) {
+        Intent intent = context.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (intent != null) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        } else {
+            speak("التطبيق غير مثبت");
+        }
+    }
+
+    private void openAppSettings() {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        intent.setData(Uri.fromParts("package", context.getPackageName(), null));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        context.startActivity(intent);
+    }
+}
